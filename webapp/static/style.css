@@ -4,8 +4,14 @@
   --text: #1b1d21;
   --muted: #6b7280;
   --border: #e3e5ea;
-  --accent: #e5484d;
+  --accent-light: #0066ff;
+  --accent-light-hover: #0052d6;
+  --accent-dark: #ff0033;
+  --accent-dark-hover: #e0002d;
+  --accent: var(--accent-light);
   --accent-text: #ffffff;
+  --accent-hover: var(--accent-light-hover);
+  --radio-accent: auto;
   --ok: #2f9e44;
   --warn: #c77c02;
   --err: #d6336c;
@@ -21,7 +27,12 @@
     --text: #eaeaea;
     --muted: #9a9a9a;
     --border: #2e2e2e;
-    --accent: #f2555a;
+    --accent: var(--accent-dark);
+    --accent-hover: var(--accent-dark-hover);
+    /* Encountered a problem where the color of the center dot of the radio change in color to light instead 
+       of dark if the accent-color is dark enough. To fix this, we make the radio accent lighter with 
+       "white 20%" so the browser draws a dark center dot in the pill radios instead of a white one. */
+    --radio-accent: color-mix(in srgb, var(--accent-dark), white 20%);
     --ok: #51cf66;
     --warn: #fcc419;
     --err: #ff6b9a;
@@ -36,7 +47,12 @@
   --text: #eaeaea;
   --muted: #9a9a9a;
   --border: #2e2e2e;
-  --accent: #f2555a;
+  --accent: var(--accent-dark);
+  --accent-hover: var(--accent-dark-hover);
+  /* Encountered a problem where the color of the center dot of the radio change in color to light instead 
+     of dark if the accent-color is dark enough. To fix this, we make the radio accent lighter with 
+     "white 20%" so the browser draws a dark center dot in the pill radios instead of a white one. */
+  --radio-accent: color-mix(in srgb, var(--accent-dark), white 20%);
   --ok: #51cf66;
   --warn: #fcc419;
   --err: #ff6b9a;
@@ -128,7 +144,9 @@ fieldset legend { margin-bottom: 6px; }
   padding: 6px 12px; cursor: pointer; user-select: none;
 }
 .pill:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
-.pill input { accent-color: var(--accent); margin: 0; }
+/* Lighter than the accent so the browser draws a dark dot instead of a white one (dark mode). */
+.pill input { accent-color: var(--radio-accent); margin: 0; }
+.pill input:focus { outline: revert; outline-offset: revert; }
 .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .check input { accent-color: var(--accent); }
 .field { display: flex; flex-direction: column; }
@@ -192,6 +210,7 @@ button {
   border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text);
   border-radius: 8px; padding: 8px 18px; cursor: pointer;
 }
+button[type="submit"]:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 button:disabled { opacity: .55; cursor: progress; }
 button.secondary { background: transparent; color: var(--text); border-color: var(--border); }
 button.secondary:hover:not(:disabled) { border-color: var(--muted); }
