@@ -45,7 +45,7 @@ def index():
 
 @app.get("/api/version")
 def version():
-    return jsonify(version=manager.version())
+    return jsonify(manager.version_info())
 
 
 @app.post("/api/info")

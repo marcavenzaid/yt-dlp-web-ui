@@ -318,15 +318,19 @@ function createJobNode(job) {
     stats: el("div", { class: "stats" }),
     files: el("ul", { class: "files" }),
     error: el("p", { class: "error" }),
+    hintText: el("span"),
     log: el("pre"),
   };
+  p.hint = el("p", { class: "update-hint" }, p.hintText,
+    el("button", { type: "button", class: "secondary small", textContent: "Update yt-dlp",
+      onclick: () => { $("settings").showModal(); updateYtdlp(); } }));
   p.bar = el("div", { class: "bar" }, p.fill);
   p.logWrap = el("details", {}, el("summary", { textContent: "Log" }), p.log);
   const root = el("li", { class: "job" },
     el("div", { class: "job-head" },
       el("div", {}, p.title, p.url),
       el("div", { class: "job-actions" }, p.cancel, p.badge)),
-    p.bar, p.stats, p.files, p.error, p.logWrap);
+    p.bar, p.stats, p.files, p.error, p.hint, p.logWrap);
   return { root, p };
 }
 
@@ -364,6 +368,12 @@ function updateJobNode({ root, p }, job) {
   }
   p.error.textContent = job.status === "error" ? job.error || "Failed" : "";
   p.error.hidden = job.status !== "error";
+  // A failed download is often fixed by a newer yt-dlp (sites change their pages).
+  const suggest = job.status === "error" && versionInfo?.update_available;
+  p.hint.hidden = !suggest;
+  if (suggest) {
+    p.hintText.textContent = `yt-dlp ${versionInfo.latest} is available (you have ${versionInfo.version}). Updating often fixes failed downloads.`;
+  }
 
   const logText = job.log.join("\n");
   if (p.log.textContent !== logText) {
@@ -402,15 +412,41 @@ async function refresh() {
 
 // ----------------------------------------------------------------- update
 
+let versionInfo = null; // { version, latest, checked, update_available } from /api/version
+let versionRetry = null;
+
 async function loadVersion() {
+  clearTimeout(versionRetry);
   try {
     const { data } = await api("GET", "/api/version");
+    versionInfo = data;
     $("version").textContent = `yt-dlp ${data.version}`;
-  } catch { $("version").textContent = "yt-dlp (server offline)"; }
+    // The server checks PyPI in the background at startup; ask again until it has.
+    if (!data.checked) versionRetry = setTimeout(loadVersion, 3000);
+  } catch {
+    versionInfo = null;
+    $("version").textContent = "yt-dlp (server offline)";
+  }
+  showUpdateAvailable();
+}
+
+function showUpdateAvailable() {
+  const v = versionInfo, available = !!v?.update_available;
+  $("updateNotice").hidden = !available;
+  $("updateStatus").hidden = !available;
+  $("updateBtn").classList.toggle("secondary", !available);
+  if (!$("updateBtn").disabled) $("updateBtn").textContent = available ? `Update to ${v.latest}` : "Update yt-dlp";
+  if (available) {
+    const text = `yt-dlp ${v.latest} is available`;
+    $("updateNotice").textContent = "yt-dlp update available";
+    $("updateNotice").title = `${text} (you have ${v.version}). Click to open Settings.`;
+    $("updateStatus").textContent = `Version ${v.latest} is available.`;
+  }
 }
 
 async function updateYtdlp() {
   const btn = $("updateBtn"), out = $("updateOut");
+  if (btn.disabled) return; // already updating
   btn.disabled = true;
   btn.textContent = "Updating…";
   out.hidden = false;
@@ -422,12 +458,12 @@ async function updateYtdlp() {
       ? (data.before === data.version ? `Already up to date (${data.version}).` : `Updated ${data.before} → ${data.version}.`)
       : "";
     out.textContent = [head, data.output].filter(Boolean).join("\n\n");
-    loadVersion();
+    await loadVersion();
   } catch (e) {
     out.textContent = `Update failed: ${e.message}`;
   } finally {
     btn.disabled = false;
-    btn.textContent = "Update yt-dlp";
+    showUpdateAvailable();
   }
 }
 
@@ -467,6 +503,7 @@ $("openDownloadsBtn").addEventListener("click", () =>
 $("folderBtn").addEventListener("click", chooseFolder);
 $("resetFolderBtn").addEventListener("click", resetFolder);
 $("updateBtn").addEventListener("click", updateYtdlp);
+$("updateNotice").addEventListener("click", () => $("settings").showModal());
 $("themeBtn").addEventListener("click", toggleTheme);
 $("settingsBtn").addEventListener("click", () => $("settings").showModal());
 $("settingsClose").addEventListener("click", () => $("settings").close());
@@ -500,5 +537,6 @@ $("commandSection").addEventListener("toggle", () => {
 });
 loadFolder();
 loadVersion();
+setInterval(loadVersion, 30 * 60 * 1000); // pick up the server's periodic PyPI check
 refresh();
 setInterval(refresh, 1000);

@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.request
 import uuid
 from collections import deque
 from pathlib import Path
@@ -184,13 +185,21 @@ def output_args() -> list[str]:
     ]
 
 
-def _download_parts(url: str, opts: dict) -> list[tuple[str, bool]]:
+# yt-dlp checks HTTPS certificates against certifi's bundle by default. When that
+# fails (CERTIFICATE_VERIFY_FAILED), the job or preview is retried once with this,
+# which checks them against the Windows certificate store instead.
+CERT_ERROR = "CERTIFICATE_VERIFY_FAILED"
+SYSTEM_CERTS_ARGS = ["--compat-options", "no-certifi"]
+
+
+def _download_parts(url: str, opts: dict, system_certs: bool = False) -> list[tuple[str, bool]]:
     """Every argument of a download, tagged True for plumbing (launcher, config,
     download folder -P/-o, output, the -- separator) or False for the format,
     cookie and section options and the URL. Shown dimmed vs. normal in the UI.
     The single source for both the real run and the command shown in the UI."""
     return (
         [(a, True) for a in base_args()]
+        + [(a, True) for a in (SYSTEM_CERTS_ARGS if system_certs else [])]
         + [(a, True) for a in location_args(opts.get("folder"))]
         + [(a, False) for a in option_args(opts)]
         + [(a, True) for a in output_args()]
@@ -198,8 +207,8 @@ def _download_parts(url: str, opts: dict) -> list[tuple[str, bool]]:
     )
 
 
-def download_args(url: str, opts: dict) -> list[str]:
-    return [arg for arg, _ in _download_parts(url, opts)]
+def download_args(url: str, opts: dict, system_certs: bool = False) -> list[str]:
+    return [arg for arg, _ in _download_parts(url, opts, system_certs)]
 
 
 # ---------------------------------------------------------- downloads folder
@@ -362,6 +371,7 @@ class Job:
         self.temp_paths: list[str] = []  # announced by yt-dlp; removed on cancel
         self.log: deque[str] = deque(maxlen=300)
         self.error: str | None = None
+        self.cert_error = False  # yt-dlp reported CERTIFICATE_VERIFY_FAILED this attempt
         self.proc: subprocess.Popen | None = None
         self.cancel_requested = False
 
@@ -397,7 +407,10 @@ class Manager:
         # Held while a download (or a yt-dlp update) runs, so they never overlap.
         self.busy = threading.Lock()
         self._version: str | None = None
+        self._latest: str | None = None   # newest yt-dlp on PyPI, once checked
+        self._checked = False             # a PyPI check has finished (even if it failed)
         threading.Thread(target=self._worker, daemon=True, name="ytdlp-worker").start()
+        threading.Thread(target=self._check_loop, daemon=True, name="ytdlp-update-check").start()
 
     # ---- queue API
     def add(self, url: str, opts: dict) -> Job:
@@ -457,29 +470,20 @@ class Manager:
             job.status = "running"
             job.started = time.time()
             job.stage = "starting"
-        try:
-            proc = subprocess.Popen(
-                download_args(job.url, job.opts), cwd=YTDLP_DIR, env=CHILD_ENV,
-                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                encoding="utf-8", errors="replace", creationflags=CREATION_FLAGS,
-            )
-        except OSError as e:
+
+        code = self._attempt(job, system_certs=False)
+        if code not in (0, None) and job.cert_error and not job.cancel_requested:
+            # Retry once with the Windows certificate store; yt-dlp resumes any
+            # .part files and skips files the first attempt already finished.
             with self.lock:
-                job.status, job.error, job.finished = "error", f"Could not start yt-dlp: {e}", time.time()
+                job.log.append(f"[web] Certificate error with certifi; retrying with the Windows "
+                               f"certificate store ({' '.join(SYSTEM_CERTS_ARGS)})")
+                job.error, job.cert_error, job.stage = None, False, "starting"
+            code = self._attempt(job, system_certs=True)
+        if code is None:  # yt-dlp could not be started; error already set
+            with self.lock:
+                job.status, job.finished = "error", time.time()
             return
-
-        with self.lock:
-            job.proc = proc
-        cancel_now = job.cancel_requested  # cancelled between status change and Popen
-        if cancel_now:
-            kill_tree(proc)
-
-        for raw in proc.stdout:
-            line = raw.rstrip("\r\n")
-            if line:
-                with self.lock:
-                    self._parse_line(job, line)
-        code = proc.wait()
 
         with self.lock:
             job.proc = None
@@ -496,6 +500,36 @@ class Manager:
                 job.status, job.stage = "error", ""
                 if not job.error:
                     job.error = f"yt-dlp exited with code {code}"
+
+    def _attempt(self, job: Job, system_certs: bool) -> int | None:
+        """Run yt-dlp once for the job and return its exit code, or None (with
+        job.error set) if it could not be started."""
+        try:
+            proc = subprocess.Popen(
+                download_args(job.url, job.opts, system_certs), cwd=YTDLP_DIR, env=CHILD_ENV,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                encoding="utf-8", errors="replace", creationflags=CREATION_FLAGS,
+            )
+        except OSError as e:
+            with self.lock:
+                job.error = f"Could not start yt-dlp: {e}"
+            return None
+
+        with self.lock:
+            job.proc = proc
+        cancel_now = job.cancel_requested  # cancelled before job.proc was set
+        if cancel_now:
+            kill_tree(proc)
+
+        for raw in proc.stdout:
+            line = raw.rstrip("\r\n")
+            if line:
+                with self.lock:
+                    self._parse_line(job, line)
+        code = proc.wait()
+        with self.lock:
+            job.proc = None
+        return code
 
     def _parse_line(self, job: Job, line: str):
         if line.startswith(PROGRESS_TAG):
@@ -527,6 +561,8 @@ class Manager:
             return
 
         job.log.append(line)
+        if CERT_ERROR in line:
+            job.cert_error = True
 
         if m := DEST_RE.match(line):
             job.temp_paths.append(m.group(1))
@@ -554,6 +590,21 @@ class Manager:
                 self._version = "unknown"
         return self._version
 
+    def version_info(self) -> dict:
+        """Installed version, the newest on PyPI (None if unknown) and whether
+        it is newer. Never blocks on the network: the check runs in the background."""
+        current, latest = self.version(), self._latest
+        return {
+            "version": current, "latest": latest, "checked": self._checked,
+            "update_available": bool(latest) and _version_key(latest) > _version_key(current),
+        }
+
+    def _check_loop(self):
+        while True:
+            self._latest = latest_version() or self._latest  # keep the last good answer if offline
+            self._checked = True
+            time.sleep(UPDATE_CHECK_INTERVAL)
+
     def update(self) -> dict:
         if not self.busy.acquire(blocking=False):
             return {"ok": False, "output": "A download is running. Try again when the queue is idle."}
@@ -573,6 +624,32 @@ class Manager:
             return {"ok": False, "output": "pip timed out after 10 minutes."}
         finally:
             self.busy.release()
+
+
+# ---------------------------------------------------------------- update check
+
+PYPI_URL = "https://pypi.org/pypi/yt-dlp/json"
+UPDATE_CHECK_INTERVAL = 6 * 60 * 60  # seconds
+
+
+def latest_version() -> str | None:
+    """The newest stable yt-dlp on PyPI (what `pip install -U` installs), or None
+    if PyPI can't be reached. urllib uses the Windows certificate store here."""
+    req = urllib.request.Request(PYPI_URL, headers={"User-Agent": "yt-dlp-web-ui", "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as res:
+            version = json.load(res)["info"]["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    # PyPI drops leading zeros ("2026.12.6"); show it the way yt-dlp --version does.
+    if m := re.fullmatch(r"(\d{4})\.(\d{1,2})\.(\d{1,2})(\.\d+)?", version):
+        version = f"{m[1]}.{int(m[2]):02}.{int(m[3]):02}{m[4] or ''}"
+    return version
+
+
+def _version_key(v: str) -> tuple[int, ...]:
+    """'2026.11.20.1' -> (2026, 11, 20, 1); 'unknown' -> () so it never compares newer."""
+    return tuple(int(n) for n in re.findall(r"\d+", v or ""))
 
 
 def remove_partials(paths: list[str], keep: list[str]) -> int:
@@ -629,15 +706,22 @@ def _fmt_row(f: dict) -> dict:
     }
 
 
-def fetch_info(url: str, opts: dict) -> dict:
-    args = base_args() + cookie_args(opts) + ["-J", "--flat-playlist", "--", url]
+def _run_info(url: str, opts: dict, system_certs: bool) -> subprocess.CompletedProcess:
+    args = (base_args() + (SYSTEM_CERTS_ARGS if system_certs else []) + cookie_args(opts)
+            + ["-J", "--flat-playlist", "--", url])
     try:
-        out = subprocess.run(
+        return subprocess.run(
             args, cwd=YTDLP_DIR, env=CHILD_ENV, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=90, creationflags=CREATION_FLAGS,
         )
     except subprocess.TimeoutExpired:
         raise ValidationError("yt-dlp took too long to fetch info (90 s).")
+
+
+def fetch_info(url: str, opts: dict) -> dict:
+    out = _run_info(url, opts, system_certs=False)
+    if out.returncode != 0 and CERT_ERROR in out.stderr:
+        out = _run_info(url, opts, system_certs=True)  # see SYSTEM_CERTS_ARGS
     if out.returncode != 0 or not out.stdout.strip():
         errors = [l for l in out.stderr.splitlines() if l.startswith("ERROR:")]
         raise ValidationError(errors[-1][6:].strip() if errors else out.stderr.strip()[-500:] or "yt-dlp failed")
