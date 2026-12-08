@@ -2,7 +2,11 @@
 
 A local Flask web interface for [yt-dlp](https://github.com/yt-dlp/yt-dlp), served at http://127.0.0.1:5000. Run `start.bat` to launch it.
 
-![screenshot.png](README_assets/screenshot.png)
+**Dark mode**
+![screenshot.png](README_assets/screenshot_darkmode.png)
+
+**Light mode**
+![screenshot.png](README_assets/screenshot_lightmode.png)
 
 ## Setup
 
