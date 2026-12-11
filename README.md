@@ -8,9 +8,7 @@ A local Flask web interface for [yt-dlp](https://github.com/yt-dlp/yt-dlp), serv
 **Light mode**
 ![screenshot.png](README_assets/screenshot_lightmode.png)
 
-## Setup
-
-These steps are for Windows. `start.bat` and the app expect the virtual environment at `venv\Scripts\python.exe`.
+## Setup (for Windows)
 
 ### 1. Install the prerequisites
 
@@ -23,17 +21,16 @@ From the project folder:
 
 ```bat
 python -m venv venv
-venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-If you skip the install step, `start.bat` installs the requirements the first time it runs.
+`start.bat` installs the requirements the first time it runs.
 
 ### 3. Add ffmpeg
 
 ffmpeg isn't in the repository because its binaries are too large for GitHub.
 
 1. Download the **essentials** build from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/).
-2. Extract it into the `yt-dlp` folder. `ffmpeg.exe` and `ffprobe.exe` should end up in `yt-dlp\<ffmpeg folder>\bin\`.
+2. Extract it into the `yt-dlp` folder. Make sure `ffmpeg.exe` and `ffprobe.exe` are in `yt-dlp\<ffmpeg folder>\bin\`, not in an extra nested folder.
 3. Open `yt-dlp\yt-dlp.conf` and change `--ffmpeg-location` to match your folder's name:
 
    ```
