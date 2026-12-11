@@ -94,8 +94,8 @@ venv\Scripts\python.exe -m pip install -U "yt-dlp[default]"
 │  │    │ embed thumbnail      │ │          best   best video and best audio       │    │  │
 │  │    │ JS runtime (node)    │ │          audio  audio only, extracted to        │    │  │
 │  │    │ extractor plugins    │ │                 an audio file                   │    │  │
-│  │    │                      │ │ cookies  if on: the cookies from the            │    │  │
-│  │    │                      │ │          chosen browser                         │    │  │
+│  │    │ download in 10 MB    │ │ cookies  if on: the cookies from the            │    │  │
+│  │    │   chunks             │ │          chosen browser                         │    │  │
 │  │    │                      │ │ section  if a start or end time is set:         │    │  │
 │  │    │                      │ │          download only that part                │    │  │
 │  │    │                      │ │ folder   if you chose a different download      │    │  │
