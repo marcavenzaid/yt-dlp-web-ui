@@ -99,8 +99,8 @@ venv\Scripts\python.exe -m pip install -U "yt-dlp[default]"
 │  │                                        +                                           │  │
 │  │    ┌── FROM THE FORM ─────────────────────────────────────────────────────────┐    │  │
 │  │    │ - preset   video  best video up to the chosen quality, plus audio        │    │  │
-│  │    │          best   best video and best audio                                │    │  │
-│  │    │          audio  audio only, extracted to an audio file                   │    │  │
+│  │    │            best   best video and best audio                              │    │  │
+│  │    │            audio  audio only, extracted to an audio file                 │    │  │
 │  │    │ - cookies  if on: the cookies from the chosen browser                    │    │  │
 │  │    │ - section  if a start or end time is set: download only that part        │    │  │
 │  │    │ - folder   if you chose a different download folder: save there instead  │    │  │
@@ -117,13 +117,13 @@ venv\Scripts\python.exe -m pip install -U "yt-dlp[default]"
 │  │ 6. HANDLE THE RESULT when yt-dlp exits                                             │  │
 │  │    - success             mark the job as done and list the saved files             │  │
 │  │    - certificate error   first try only: run yt-dlp once more, checking the        │  │
-│  │    - (CERTIFICATE_       site's certificate against the Windows certificate        │  │
+│  │      (CERTIFICATE_       site's certificate against the Windows certificate        │  │
 │  │       VERIFY_FAILED)     store instead of yt-dlp's built-in list (certifi).        │  │
-│  │                        The retry picks up any partly downloaded files. Its         │  │
-│  │                        result is handled in this step too; a second                │  │
-│  │                        certificate error counts as any other error.                │  │
+│  │                          The retry picks up any partly downloaded files. Its       │  │
+│  │                          result is handled in this step too; a second              │  │
+│  │                          certificate error counts as any other error.              │  │
 │  │    - cancelled           stop yt-dlp and ffmpeg, then delete the partly            │  │
-│  │                        downloaded files                                            │  │
+│  │                          downloaded files                                          │  │
 │  │    - any other error     mark the job as failed and show the error                 │  │
 │  └────────────────────────────────────────────────────────────────────────────────────┘  │
 │                                            ↓                                             │
