@@ -94,6 +94,7 @@ venv\Scripts\python.exe -m pip install -U "yt-dlp[default]"
 │  │    │ - embed thumbnail (converted to JPG)                                     │    │  │
 │  │    │ - JS runtime (node)                                                      │    │  │
 │  │    │ - extractor plugins                                                      │    │  │
+│  │    │ - merge into MP4 when the codecs fit, else MKV (plugin)                  │    │  │
 │  │    │ - download in 10 MB chunks                                               │    │  │
 │  │    └──────────────────────────────────────────────────────────────────────────┘    │  │
 │  │                                        +                                           │  │
