@@ -395,6 +395,8 @@ def _num(value: str) -> float | None:
 
 DEST_RE = re.compile(r"^\[download\] Destination: (.+)$")
 THUMB_RE = re.compile(r"^\[info\] Writing video thumbnail .* to: (.+)$")
+# --convert-thumbnails runs before the download, so a cancel leaves the converted copy.
+THUMB_CONV_RE = re.compile(r'^\[ThumbnailsConvertor\] Converting thumbnail "(.+)" to (\w+)$')
 ITEM_RE = re.compile(r"^\[download\] Downloading item (\d+) of (\d+)")
 PP_RE = re.compile(r"^\[([A-Z][A-Za-z0-9]+)\]")
 
@@ -569,6 +571,8 @@ class Manager:
             job.percent = 0.0
         elif m := THUMB_RE.match(line):
             job.temp_paths.append(m.group(1))
+        elif m := THUMB_CONV_RE.match(line):
+            job.temp_paths.append(str(Path(m.group(1)).with_suffix("." + m.group(2))))
         elif m := ITEM_RE.match(line):
             job.item = f"{m.group(1)} of {m.group(2)}"
         elif line.startswith("ERROR:"):
