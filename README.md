@@ -91,7 +91,7 @@ venv\Scripts\python.exe -m pip install -U "yt-dlp[default]"
 │  │    ┌── FROM yt-dlp.conf ──────────────────────────────────────────────────────┐    │  │
 │  │    │ - file naming                                                            │    │  │
 │  │    │ - ffmpeg location                                                        │    │  │
-│  │    │ - embed thumbnail (converted to PNG)                                     │    │  │
+│  │    │ - embed thumbnail (converted to JPG)                                     │    │  │
 │  │    │ - JS runtime (node)                                                      │    │  │
 │  │    │ - extractor plugins                                                      │    │  │
 │  │    │ - download in 10 MB chunks                                               │    │  │
